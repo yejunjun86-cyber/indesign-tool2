@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InDesign 脚本生成器 - 文档转排版指令</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- mammoth.js for DOCX parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-content">
+            <div class="logo">
+                <span class="logo-icon">&#128208;</span>
+                <div class="logo-text">
+                    <h1>InDesign 脚本生成器</h1>
+                    <p>文档转排版指令工具</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="btnHelp" class="btn btn-ghost">使用说明</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="app-main">
+        <!-- Step 1: Upload -->
+        <section class="step-section" id="step1">
+            <div class="step-header">
+                <span class="step-number">1</span>
+                <h2 class="step-title">上传文档</h2>
+            </div>
+            <div class="step-body">
+                <div id="dropZone" class="drop-zone">
+                    <div class="drop-zone-icon">&#128193;</div>
+                    <p class="drop-zone-text">拖拽 RTF / DOCX 文件到此处</p>
+                    <p class="drop-zone-subtext">或点击选择文件 &middot; 支持 .rtf / .docx</p>
+                    <input type="file" id="fileInput" accept=".rtf,.docx" hidden>
+                </div>
+                <div id="fileInfo" class="file-info" style="display:none;">
+                    <span class="file-info-icon">&#128196;</span>
+                    <span id="fileName" class="file-info-name"></span>
+                    <span id="fileSize" class="file-info-size"></span>
+                    <span id="fileParaCount" class="file-info-paras"></span>
+                    <button id="btnReupload" class="btn btn-sm btn-ghost">重新上传</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2: Content Preview & Style Assignment -->
+        <section class="step-section" id="step2" style="display:none;">
+            <div class="step-header">
+                <span class="step-number">2</span>
+                <h2 class="step-title">内容预览与样式分配</h2>
+                <div class="step-actions">
+                    <button id="btnAutoDetect" class="btn btn-sm btn-primary">自动检测样式</button>
+                    <button id="btnResetStyles" class="btn btn-sm btn-ghost">重置</button>
+                    <button id="btnAddEntry" class="btn btn-sm btn-ghost">+ 添加段落</button>
+                </div>
+            </div>
+            <div class="step-body">
+                <div class="content-table-wrapper">
+                    <table class="content-table" id="contentTable">
+                        <thead>
+                            <tr>
+                                <th class="col-index" style="width:48px;">#</th>
+                                <th class="col-text">文本内容</th>
+                                <th class="col-style" style="width:180px;">段落样式</th>
+                                <th class="col-action" style="width:80px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="contentTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 3 & 4: Config and Generate -->
+        <div class="bottom-section" id="bottomSection" style="display:none;">
+            <!-- Step 3: Configuration -->
+            <section class="step-section config-panel">
+                <div class="step-header">
+                    <span class="step-number">3</span>
+                    <h2 class="step-title">排版参数</h2>
+                </div>
+                <div class="step-body">
+                    <div class="config-form">
+                        <div class="form-group">
+                            <label for="cfgTemplatePath">模板文件路径</label>
+                            <input type="text" id="cfgTemplatePath" value="~/Desktop/小升初主书内文版式-模板.idml" placeholder="IDML 模板路径">
+                            <small>路径不存在时运行会弹出选择对话框</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgOutputName">输出文件名</label>
+                            <input type="text" id="cfgOutputName" value="output.indd" placeholder="输出 .indd 文件名">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="cfgFrameX">文本框 X (mm)</label>
+                                <input type="number" id="cfgFrameX" value="20" min="0" step="1">
+                            </div>
+                            <div class="form-group">
+                                <label for="cfgFrameY">文本框 Y (mm)</label>
+                                <input type="number" id="cfgFrameY" value="14" min="0" step="1">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="cfgFrameW">宽度 (mm)</label>
+                                <input type="number" id="cfgFrameW" value="175" min="1" step="1">
+                            </div>
+                            <div class="form-group">
+                                <label for="cfgFrameH">高度 (mm)</label>
+                                <input type="number" id="cfgFrameH" value="266" min="1" step="1">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgMaxOverflow">最大溢出页数</label>
+                            <input type="number" id="cfgMaxOverflow" value="50" min="1" step="1">
+                        </div>
+
+                        <hr class="config-divider">
+
+                        <div class="form-group">
+                            <label>段落样式列表</label>
+                            <div class="style-list-container">
+                                <textarea id="cfgStyleList" rows="8" placeholder="每行一个样式名"></textarea>
+                            </div>
+                            <small>每行一个段落样式名，用于下拉选择。可增删改。</small>
+                        </div>
+
+                        <hr class="config-divider">
+
+                        <div class="form-group">
+                            <label>样式容错映射</label>
+                            <div id="fallbackList" class="fallback-list">
+                            </div>
+                            <button id="btnAddFallback" class="btn btn-sm btn-ghost">+ 添加映射</button>
+                            <small>左侧样式名找不到时自动回退到右侧样式名</small>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 4: Generate -->
+            <section class="step-section generate-panel">
+                <div class="step-header">
+                    <span class="step-number">4</span>
+                    <h2 class="step-title">生成脚本</h2>
+                </div>
+                <div class="step-body">
+                    <div class="generate-actions">
+                        <button id="btnGenerate" class="btn btn-primary btn-large">生成 JSX 脚本</button>
+                        <button id="btnCopy" class="btn btn-ghost" disabled>复制代码</button>
+                        <button id="btnDownload" class="btn btn-success" disabled>下载 .jsx 文件</button>
+                    </div>
+                    <div class="code-preview-wrapper">
+                        <div class="code-preview-header">
+                            <span class="code-preview-title">JSX 预览</span>
+                            <span id="codeStats" class="code-stats"></span>
+                        </div>
+                        <pre class="code-preview"><code id="codePreview"></code></pre>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Manual Save Modal -->
+    <div id="manualSaveModal" class="modal-overlay" style="display:none;">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>保存 .jsx 文件</h3>
+                <button class="modal-close" id="manualSaveClose">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="manual-save-hint">
+                    浏览器拦截了自动下载，请按下面任一方式保存文件：<br>
+                    <strong>①</strong> 点击「直接下载」，浏览器会在新标签页打开，文件名已设为
+                    <code id="manualSaveName">xxx.jsx</code>，按 <kbd>Cmd</kbd>+<kbd>S</kbd> 即可保存；<br>
+                    <strong>②</strong> 点击「复制代码」，在桌面新建文本文件并粘贴，保存时把后缀改为 <code>.jsx</code>。
+                </p>
+                <div class="manual-save-actions">
+                    <a id="manualSaveDirect" class="btn btn-success" target="_blank" download>在浏览器中打开并保存</a>
+                    <button id="manualSaveCopy" class="btn btn-primary">复制代码</button>
+                </div>
+                <textarea id="manualSaveCode" class="manual-save-code" readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="modal-overlay" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>使用说明</h3>
+                <button class="modal-close" onclick="document.getElementById('helpModal').style.display='none'">&times;</button>
+            </div>
+            <div class="modal-body">
+                <ol class="help-list">
+                    <li><strong>上传文档</strong>：拖拽或点击上传 RTF / DOCX 文件，系统会自动解析文本内容。</li>
+                    <li><strong>样式分配</strong>：点击「自动检测样式」按钮自动识别段落样式，也可手动在下拉框中选择。每行文本对应一个段落。</li>
+                    <li><strong>排版参数</strong>：设置模板路径、文本框位置和尺寸。段落样式列表可自定义，用于下拉选择。</li>
+                    <li><strong>生成脚本</strong>：点击「生成 JSX 脚本」按钮，预览生成的代码，确认无误后下载 .jsx 文件。</li>
+                    <li><strong>运行脚本</strong>：将 .jsx 文件放入 InDesign 脚本面板目录（窗口 > 实用程序 > 脚本），双击运行。</li>
+                </ol>
+                <div class="help-tips">
+                    <h4>自动检测规则</h4>
+                    <ul>
+                        <li>「主题X」开头 &rarr; 章节名</li>
+                        <li>数字+空格开头（如「4  古诗文默写」）&rarr; 正文一级标题</li>
+                        <li>「考点NN」开头 &rarr; 语文正文二级标题</li>
+                        <li>「一、」「二、」等开头 &rarr; 正文二级小标题</li>
+                        <li>含「——」的诗句 &rarr; 正文</li>
+                        <li>「易错点」&rarr; 易错点标题；「N. 」开头 &rarr; 易错点正文</li>
+                        <li>「考点精炼」&rarr; 考点精炼标题；「（N）」开头 &rarr; 考点精炼正文</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden iframe + form for direct file download via POST -->
+    <iframe name="downloadFrame" id="downloadFrame" style="display:none;"></iframe>
+
+    <!-- Toast -->
+    <div id="toast" class="toast" style="display:none;"></div>
+
+    <script src="js/rtf-parser.js"></script>
+    <script src="js/docx-parser.js"></script>
+    <script src="js/jsx-generator.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
